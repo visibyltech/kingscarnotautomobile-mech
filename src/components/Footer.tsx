@@ -5,7 +5,7 @@ import { buildTelHref, buildWhatsAppHref, useApp } from '../context/AppContext';
 import { BRAND_LOGO_URL } from '../data/defaultData';
 
 export const Footer: React.FC = () => {
-  const { siteSettings } = useApp();
+  const { siteSettings, isAdmin } = useApp();
   const { qatarLocation, nigeriaLocation } = siteSettings;
 
   return (
@@ -53,7 +53,7 @@ export const Footer: React.FC = () => {
               <li><Link to="/faq" className="hover:text-emerald-400 transition-colors">FAQ</Link></li>
               <li><Link to="/contact" className="hover:text-emerald-400 transition-colors">Contact Us</Link></li>
               <li><Link to="/portal" className="hover:text-emerald-400 transition-colors">Customer Portal</Link></li>
-              <li><Link to="/admin" className="hover:text-emerald-400 transition-colors">Admin Dashboard</Link></li>
+              {isAdmin && <li><Link to="/admin" className="hover:text-emerald-400 transition-colors">Admin Dashboard</Link></li>}
             </ul>
           </div>
 
@@ -90,7 +90,7 @@ export const Footer: React.FC = () => {
             <div className="border border-slate-800 rounded-lg p-3.5 bg-[#0B2A4A]/50">
               <div className="text-xs font-semibold text-emerald-400 mb-1">{nigeriaLocation.label}</div>
               <div className="text-sm font-mono-num text-white">{nigeriaLocation.phone}</div>
-              <div className="text-xs text-slate-400 mt-1">{nigeriaLocation.address}</div>
+              {nigeriaLocation.address?.trim() && <div className="text-xs text-slate-400 mt-1">{nigeriaLocation.address}</div>}
               <div className="flex flex-wrap gap-3 mt-2.5 text-xs">
                 <a href={buildTelHref(nigeriaLocation.phone)} className="inline-flex items-center gap-1 text-slate-200 hover:text-emerald-400">
                   <Phone className="w-3.5 h-3.5" /> Call

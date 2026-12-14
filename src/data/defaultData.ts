@@ -42,10 +42,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     phone: '+234 810 223 6065',
     whatsapp: '+2348102236065',
     address: '',
-    mapsUrl: 'https://maps.google.com/?q=Nigeria',
-    googleBusinessProfileUrl: '',
+    mapsUrl: 'https://maps.app.goo.gl/mRDmqDFasXm4jifF6',
+    googleBusinessProfileUrl: 'https://maps.app.goo.gl/mRDmqDFasXm4jifF6',
     hours: 'Mon – Sat: 08:00 AM – 06:00 PM WAT',
-    notes: 'Update street address and Google Business Profile link from Admin Settings when ready.',
+    notes: '',
   },
   paymentConfig: {
     defaultFallbackMode: 'qatar_bank_transfer',

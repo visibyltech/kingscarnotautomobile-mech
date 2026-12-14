@@ -41,7 +41,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     country: 'Nigeria',
     phone: '+234 810 223 6065',
     whatsapp: '+2348102236065',
-    address: 'Nigeria Workshop Address (Editable via Admin Dashboard)',
+    address: '',
     mapsUrl: 'https://maps.google.com/?q=Nigeria',
     googleBusinessProfileUrl: '',
     hours: 'Mon – Sat: 08:00 AM – 06:00 PM WAT',

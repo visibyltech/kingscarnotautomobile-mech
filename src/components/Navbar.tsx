@@ -231,12 +231,14 @@ export const Navbar: React.FC = () => {
                 >
                   Customer Portal
                 </Link>
-                <Link
-                  to="/admin"
-                  className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0B2A4A] border-t border-slate-100"
-                >
-                  Admin Dashboard
-                </Link>
+                {isAdmin && (
+                  <Link
+                    to="/admin"
+                    className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0B2A4A] border-t border-slate-100"
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -278,12 +280,14 @@ export const Navbar: React.FC = () => {
             >
               Customer Portal
             </Link>
-            <Link
-              to="/admin"
-              className="px-4 py-2.5 rounded-lg border border-slate-300 text-[#0B2A4A] text-sm font-semibold text-center"
-            >
-              Admin Dashboard
-            </Link>
+            {isAdmin && (
+              <Link
+                to="/admin"
+                className="px-4 py-2.5 rounded-lg border border-slate-300 text-[#0B2A4A] text-sm font-semibold text-center"
+              >
+                Admin Dashboard
+              </Link>
+            )}
           </div>
         </div>
       )}

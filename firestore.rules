@@ -1,0 +1,482 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for startup connectivity verification
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email_verified == true && (
+        request.auth.token.email == 'usitakatelvin@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedStringList(arr, maxItems, maxItemLen) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 3, 200) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['companyName', 'heroHeadline', 'heroSubtext', 'qatarLocation', 'nigeriaLocation', 'paymentConfig', 'updatedAt']) &&
+        data.keys().hasOnly(['companyName', 'heroHeadline', 'heroSubtext', 'qatarLocation', 'nigeriaLocation', 'paymentConfig', 'updatedAt']) &&
+        isNonEmptyString(data.companyName, 2, 120) &&
+        isNonEmptyString(data.heroHeadline, 5, 220) &&
+        isNonEmptyString(data.heroSubtext, 5, 500) &&
+        data.qatarLocation is map &&
+        data.nigeriaLocation is map &&
+        data.paymentConfig is map &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCmsPage(data) {
+      return data.keys().hasAll(['slug', 'title', 'subtitle', 'body', 'updatedAt']) &&
+        data.keys().hasOnly(['slug', 'title', 'subtitle', 'body', 'highlights', 'updatedAt']) &&
+        isValidId(data.slug) &&
+        isNonEmptyString(data.title, 2, 160) &&
+        data.subtitle is string && data.subtitle.size() <= 400 &&
+        isNonEmptyString(data.body, 10, 12000) &&
+        (!('highlights' in data) || isBoundedStringList(data.highlights, 12, 240)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSlideshowSlide(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'category', 'imageUrl', 'sortOrder', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'subtitle', 'category', 'imageUrl', 'ctaLabel', 'ctaPath', 'sortOrder', 'active', 'updatedAt']) &&
+        isNonEmptyString(data.title, 2, 140) &&
+        data.subtitle is string && data.subtitle.size() <= 320 &&
+        isNonEmptyString(data.category, 1, 80) &&
+        isNonEmptyString(data.imageUrl, 1, 800) &&
+        isOptionalString(data, 'ctaLabel', 80) &&
+        isOptionalString(data, 'ctaPath', 160) &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceItem(data) {
+      return data.keys().hasAll(['title', 'category', 'description', 'priceQar', 'isProvisionalDemoPrice', 'billingCadence', 'active', 'sortOrder', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'category', 'description', 'priceQar', 'isProvisionalDemoPrice', 'billingCadence', 'quarterlyDiscountPct', 'features', 'imageUrl', 'featured', 'active', 'sortOrder', 'updatedAt']) &&
+        isNonEmptyString(data.title, 2, 160) &&
+        data.category in ['maintenance', 'diagnostics', 'mercedes_keys', 'ecu_programming', 'mechanical', 'electrical'] &&
+        isNonEmptyString(data.description, 5, 2000) &&
+        data.priceQar is number && data.priceQar >= 0 && data.priceQar <= 500000 &&
+        data.isProvisionalDemoPrice is bool &&
+        data.billingCadence in ['one_time', 'monthly_quarterly'] &&
+        (!('quarterlyDiscountPct' in data) || (data.quarterlyDiscountPct is number && data.quarterlyDiscountPct >= 0 && data.quarterlyDiscountPct <= 50)) &&
+        (!('features' in data) || isBoundedStringList(data.features, 12, 200)) &&
+        isOptionalString(data, 'imageUrl', 800) &&
+        (!('featured' in data) || data.featured is bool) &&
+        data.active is bool &&
+        data.sortOrder is number &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSparePart(data) {
+      return data.keys().hasAll(['name', 'partNumber', 'brandCompatibility', 'category', 'description', 'priceQar', 'inStock', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'partNumber', 'brandCompatibility', 'category', 'description', 'priceQar', 'inStock', 'imageUrl', 'active', 'updatedAt']) &&
+        isNonEmptyString(data.name, 2, 160) &&
+        isNonEmptyString(data.partNumber, 2, 80) &&
+        isNonEmptyString(data.brandCompatibility, 2, 160) &&
+        isNonEmptyString(data.category, 1, 80) &&
+        data.description is string && data.description.size() <= 1500 &&
+        data.priceQar is number && data.priceQar >= 0 && data.priceQar <= 500000 &&
+        data.inStock is bool &&
+        isOptionalString(data, 'imageUrl', 800) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTechnicalResource(data) {
+      return data.keys().hasAll(['title', 'category', 'version', 'fileType', 'fileSizeLabel', 'summary', 'downloadUrl', 'requiresAuth', 'publishedDate', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'category', 'version', 'fileType', 'fileSizeLabel', 'summary', 'downloadUrl', 'requiresAuth', 'publishedDate', 'active', 'updatedAt']) &&
+        isNonEmptyString(data.title, 2, 180) &&
+        isNonEmptyString(data.category, 1, 80) &&
+        isNonEmptyString(data.version, 1, 40) &&
+        isNonEmptyString(data.fileType, 1, 24) &&
+        isNonEmptyString(data.fileSizeLabel, 1, 32) &&
+        data.summary is string && data.summary.size() <= 1500 &&
+        isNonEmptyString(data.downloadUrl, 1, 800) &&
+        data.requiresAuth is bool &&
+        isNonEmptyString(data.publishedDate, 1, 40) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsOffer(data) {
+      return data.keys().hasAll(['kind', 'title', 'summary', 'body', 'category', 'publishedAt', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['kind', 'title', 'summary', 'body', 'category', 'discountBadge', 'validUntil', 'priceQar', 'imageUrl', 'publishedAt', 'active', 'updatedAt']) &&
+        data.kind in ['news', 'offer'] &&
+        isNonEmptyString(data.title, 2, 180) &&
+        data.summary is string && data.summary.size() <= 400 &&
+        data.body is string && data.body.size() <= 6000 &&
+        isNonEmptyString(data.category, 1, 60) &&
+        isOptionalString(data, 'discountBadge', 60) &&
+        isOptionalString(data, 'validUntil', 40) &&
+        (!('priceQar' in data) || (data.priceQar is number && data.priceQar >= 0 && data.priceQar <= 500000)) &&
+        isOptionalString(data, 'imageUrl', 800) &&
+        isNonEmptyString(data.publishedAt, 1, 40) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll(['title', 'mediaType', 'category', 'caption', 'imageUrl', 'publishedAt', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'mediaType', 'category', 'caption', 'imageUrl', 'videoUrl', 'publishedAt', 'active', 'updatedAt']) &&
+        isNonEmptyString(data.title, 2, 160) &&
+        data.mediaType in ['photo', 'video'] &&
+        isNonEmptyString(data.category, 1, 60) &&
+        data.caption is string && data.caption.size() <= 400 &&
+        isNonEmptyString(data.imageUrl, 1, 800) &&
+        isOptionalString(data, 'videoUrl', 800) &&
+        isNonEmptyString(data.publishedAt, 1, 40) &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFaqItem(data) {
+      return data.keys().hasAll(['question', 'answer', 'category', 'sortOrder', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['question', 'answer', 'category', 'sortOrder', 'active', 'updatedAt']) &&
+        isNonEmptyString(data.question, 4, 300) &&
+        isNonEmptyString(data.answer, 4, 3000) &&
+        isNonEmptyString(data.category, 1, 80) &&
+        data.sortOrder is number &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'country', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.displayName, 1, 120) &&
+        isNonEmptyString(data.email, 3, 200) &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'country', 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'location', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'email', 'phone', 'country', 'location', 'subject', 'vehicleInfo', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+        (!('userId' in data) || data.userId == null || isValidId(data.userId)) &&
+        isNonEmptyString(data.name, 2, 120) &&
+        isNonEmptyString(data.email, 3, 200) &&
+        isNonEmptyString(data.phone, 5, 40) &&
+        isOptionalString(data, 'country', 80) &&
+        data.location in ['qatar', 'nigeria', 'general'] &&
+        isNonEmptyString(data.subject, 2, 180) &&
+        isOptionalString(data, 'vehicleInfo', 200) &&
+        isNonEmptyString(data.message, 5, 3000) &&
+        data.status in ['new', 'in_progress', 'resolved'] &&
+        isOptionalString(data, 'adminNotes', 1500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+          'userId', 'customerName', 'customerEmail', 'customerPhone', 'country',
+          'vehicleMake', 'vehicleModel', 'vehicleYear', 'registrationNumber',
+          'preferredLocation', 'planId', 'planTitle', 'billingCycle', 'amountQar',
+          'currency', 'paymentMethod', 'paymentCurrency', 'paymentAmount',
+          'status', 'nextRenewalDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'customerName', 'customerEmail', 'customerPhone', 'country',
+          'vehicleMake', 'vehicleModel', 'vehicleYear', 'registrationNumber',
+          'preferredLocation', 'planId', 'planTitle', 'billingCycle', 'amountQar',
+          'currency', 'paymentMethod', 'paymentCurrency', 'paymentAmount',
+          'status', 'nextRenewalDate', 'lastPaymentRef', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isNonEmptyString(data.customerName, 2, 120) &&
+        isNonEmptyString(data.customerEmail, 3, 200) &&
+        isNonEmptyString(data.customerPhone, 5, 40) &&
+        isNonEmptyString(data.country, 2, 80) &&
+        isNonEmptyString(data.vehicleMake, 1, 80) &&
+        isNonEmptyString(data.vehicleModel, 1, 80) &&
+        isNonEmptyString(data.vehicleYear, 4, 10) &&
+        isNonEmptyString(data.registrationNumber, 2, 40) &&
+        data.preferredLocation in ['qatar', 'nigeria'] &&
+        isValidId(data.planId) &&
+        isNonEmptyString(data.planTitle, 2, 160) &&
+        data.billingCycle in ['monthly', 'quarterly'] &&
+        data.amountQar is number && data.amountQar > 0 && data.amountQar <= 500000 &&
+        data.currency == 'QAR' &&
+        data.paymentMethod in ['paystack_qar', 'paystack_usd', 'qatar_bank_transfer'] &&
+        isNonEmptyString(data.paymentCurrency, 2, 16) &&
+        data.paymentAmount is number && data.paymentAmount > 0 && data.paymentAmount <= 500000 &&
+        data.status in ['pending_payment', 'active', 'past_due', 'cancelled'] &&
+        isNonEmptyString(data.nextRenewalDate, 4, 40) &&
+        isOptionalString(data, 'lastPaymentRef', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'userId', 'subscriptionId', 'reference', 'gateway', 'displayAmountQar',
+          'chargedCurrency', 'chargedAmount', 'status', 'customerEmail',
+          'planTitle', 'billingCycle', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'subscriptionId', 'reference', 'gateway', 'displayAmountQar',
+          'chargedCurrency', 'chargedAmount', 'status', 'customerEmail',
+          'planTitle', 'billingCycle', 'paidAt', 'failureReason', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidId(data.subscriptionId) &&
+        isNonEmptyString(data.reference, 3, 128) &&
+        data.gateway in ['paystack_qar', 'paystack_usd', 'qatar_bank_transfer'] &&
+        data.displayAmountQar is number && data.displayAmountQar > 0 && data.displayAmountQar <= 500000 &&
+        isNonEmptyString(data.chargedCurrency, 2, 16) &&
+        data.chargedAmount is number && data.chargedAmount > 0 && data.chargedAmount <= 500000 &&
+        data.status in ['pending', 'verified', 'failed', 'refunded'] &&
+        isNonEmptyString(data.customerEmail, 3, 200) &&
+        isNonEmptyString(data.planTitle, 2, 160) &&
+        data.billingCycle in ['monthly', 'quarterly'] &&
+        isOptionalString(data, 'paidAt', 40) &&
+        isOptionalString(data, 'failureReason', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+        isValidId(data.userId) &&
+        isNonEmptyString(data.title, 2, 160) &&
+        isNonEmptyString(data.message, 2, 1000) &&
+        data.type in ['payment_success', 'payment_failed', 'renewal_reminder', 'subscription_cancelled', 'info'] &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /cms_pages/{pageId} {
+      allow get: if isValidId(pageId);
+      allow list: if true;
+      allow create: if isValidId(pageId) && isAdmin() && isValidCmsPage(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(pageId) && isAdmin() && isValidCmsPage(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(pageId) && isAdmin();
+    }
+
+    match /slideshow_slides/{slideId} {
+      allow get: if isValidId(slideId);
+      allow list: if true;
+      allow create: if isValidId(slideId) && isAdmin() && isValidSlideshowSlide(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(slideId) && isAdmin() && isValidSlideshowSlide(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(slideId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow create: if isValidId(serviceId) && isAdmin() && isValidServiceItem(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(serviceId) && isAdmin() && isValidServiceItem(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /spare_parts/{partId} {
+      allow get: if isValidId(partId);
+      allow list: if true;
+      allow create: if isValidId(partId) && isAdmin() && isValidSparePart(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(partId) && isAdmin() && isValidSparePart(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(partId) && isAdmin();
+    }
+
+    match /technical_resources/{resourceId} {
+      allow get: if isValidId(resourceId);
+      allow list: if true;
+      allow create: if isValidId(resourceId) && isAdmin() && isValidTechnicalResource(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(resourceId) && isAdmin() && isValidTechnicalResource(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    match /news_offers/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) && isAdmin() && isValidNewsOffer(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isAdmin() && isValidNewsOffer(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /media_items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) && isAdmin() && isValidMediaItem(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) && isAdmin() && isValidMediaItem(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId);
+      allow list: if true;
+      allow create: if isValidId(faqId) && isAdmin() && isValidFaqItem(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(faqId) && isAdmin() && isValidFaqItem(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(faqId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser() && isOwner(userId) && isValidUserProfile(incoming()) && incoming().uid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() && isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'country', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(enquiryId) && isValidEnquiry(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ((!isSignedIn() && (!('userId' in incoming()) || incoming().userId == null)) || (isSignedIn() && incoming().userId == request.auth.uid));
+      allow update: if isValidId(enquiryId) && isAdmin() && isValidEnquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(subscriptionId) && isVerifiedUser() && isValidSubscription(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(subscriptionId) && isValidSubscription(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() &&
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().planId == existing().planId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'cancelled' &&
+          (
+            (incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastPaymentRef', 'nextRenewalDate', 'paymentMethod', 'paymentCurrency', 'paymentAmount', 'updatedAt']))
+          )
+        )
+      );
+      allow delete: if isValidId(subscriptionId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(paymentId) && isVerifiedUser() && isValidPayment(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        exists(/databases/$(database)/documents/subscriptions/$(incoming().subscriptionId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId) && isValidPayment(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() &&
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().subscriptionId == existing().subscriptionId &&
+          incoming().reference == existing().reference &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'failureReason', 'chargedCurrency', 'chargedAmount', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(notificationId) && isValidNotification(incoming()) && incoming().createdAt == request.time && (
+        isAdmin() || (isVerifiedUser() && incoming().userId == request.auth.uid)
+      );
+      allow update: if isValidId(notificationId) && isValidNotification(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() &&
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        )
+      );
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+  }
+}

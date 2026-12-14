@@ -109,7 +109,7 @@ export const Footer: React.FC = () => {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-slate-200 hover:text-emerald-400"
                 >
-                  <MapPin className="w-3.5 h-3.5" /> Profile
+                  <MapPin className="w-3.5 h-3.5" /> Google Profile & Directions
                 </a>
               </div>
             </div>
